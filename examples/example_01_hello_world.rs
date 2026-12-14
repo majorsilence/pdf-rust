@@ -3,7 +3,7 @@
 //! Creates a single A4 page PDF with a title and body text.
 //!
 //! Usage:
-//!   PDFNATIVE_LIB=/path/to/libpdfnative.so cargo run --example example_01_hello_world
+//!   PDFNATIVE_LIB=/path/to/pdfnative.so cargo run --example example_01_hello_world
 
 use majorsilence_pdf::{PdfLibrary, PAGE_A4};
 use std::{env, fs, path::PathBuf};

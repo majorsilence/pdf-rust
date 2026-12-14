@@ -3,7 +3,7 @@
 //! Creates an AES-256 password-protected PDF.
 //!
 //! Usage:
-//!   PDFNATIVE_LIB=/path/to/libpdfnative.so cargo run --example example_06_security
+//!   PDFNATIVE_LIB=/path/to/pdfnative.so cargo run --example example_06_security
 
 use majorsilence_pdf::{PdfLibrary, PAGE_A4, PERM_PRINT, PERM_COPY_TEXT, PERM_PRINT_HIGH_QUALITY};
 use std::{env, fs, path::PathBuf};

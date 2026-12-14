@@ -21,36 +21,38 @@ fn main() {
     ];
 
     let mut doc = lib.document();
-    doc.set_title("Unicode Text");
-    let canvas = doc.add_page(w, h);
+    doc.set_title("Unicode Text").unwrap();
+    let canvas = doc.add_page(w, h).unwrap();
 
-    let heading = lib.style(); heading.set_size(18.0).set_bold();
-    canvas.draw_text("Unicode Text Rendering", 72.0, 50.0, Some(&heading)); drop(heading);
+    let heading = lib.style().unwrap(); heading.set_size(18.0).unwrap().set_bold(true).unwrap();
+    canvas.draw_text("Unicode Text Rendering", 72.0, 50.0, Some(&heading)).unwrap(); drop(heading);
 
     let use_font = !uni_font.is_empty() && Path::new(&uni_font).exists();
     if use_font {
-        let info = lib.style(); info.set_size(9.0).set_color(80, 80, 80);
+        let info = lib.style().unwrap(); info.set_size(9.0).unwrap().set_color(80, 80, 80).unwrap();
         let name = Path::new(&uni_font).file_name().unwrap().to_string_lossy();
-        canvas.draw_text(&format!("Using font: {}", name), 72.0, 72.0, Some(&info)); drop(info);
+        canvas.draw_text(&format!("Using font: {}", name), 72.0, 72.0, Some(&info)).unwrap(); drop(info);
     }
 
     let mut y = 90.0_f32;
-    let lbl_s  = lib.style(); lbl_s.set_size(8.0).set_color(100, 100, 100);
-    let smp_s  = lib.style(); smp_s.set_size(12.0);
-    if use_font { smp_s.set_font_file(&uni_font); }
+    let lbl_s  = lib.style().unwrap(); lbl_s.set_size(8.0).unwrap().set_color(100, 100, 100).unwrap();
+    let smp_s  = lib.style().unwrap(); smp_s.set_size(12.0).unwrap();
+    if use_font { smp_s.set_font_file(&uni_font).unwrap(); }
 
     for &(script, text) in samples {
-        canvas.draw_text(script, 72.0, y, Some(&lbl_s)); y += 12.0;
-        canvas.draw_text(text,   72.0, y, Some(&smp_s)); y += 20.0;
-        canvas.draw_line(72.0, y, w - 72.0, y, 220, 220, 220, 0.3); y += 6.0;
+        // The built-in Helvetica only covers Windows-1252; the rest needs an embedded font.
+        if !use_font && !script.starts_with("Latin") { continue; }
+        canvas.draw_text(script, 72.0, y, Some(&lbl_s)).unwrap(); y += 12.0;
+        canvas.draw_text(text,   72.0, y, Some(&smp_s)).unwrap(); y += 20.0;
+        canvas.draw_line(72.0, y, w - 72.0, y, 220, 220, 220, 0.3).unwrap(); y += 6.0;
     }
     drop(lbl_s); drop(smp_s);
 
-    let note = lib.style(); note.set_size(8.0).set_color(130, 130, 130);
+    let note = lib.style().unwrap(); note.set_size(8.0).unwrap().set_color(130, 130, 130).unwrap();
     canvas.draw_text(
         "Tip: set UNICODE_FONT_PATH to a wide-coverage font (e.g. Noto Sans) for full glyph rendering.",
         72.0, y + 10.0, Some(&note),
-    ); drop(note);
+    ).unwrap(); drop(note);
 
     drop(canvas);
     let out = out_dir.join("example_12_unicode.pdf");

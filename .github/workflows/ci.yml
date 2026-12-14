@@ -1,0 +1,33 @@
+name: CI
+
+# Runs the tests and examples against the real pdfnative library from the
+# latest stable and latest pre-release of majorsilence/Reporting.
+on:
+  push:
+    branches: [main, 'release/**']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Rust / pdfnative ${{ matrix.channel }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [stable, prerelease]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install native dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libfontconfig1 libfreetype6 fonts-dejavu-core
+      - name: Fetch pdfnative (${{ matrix.channel }})
+        run: .github/scripts/fetch-pdfnative.sh ${{ matrix.channel }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Run tests
+        run: cargo test
+      - name: Run examples
+        run: |
+          cargo build --examples
+          for f in examples/*.rs; do cargo run -q --example "$(basename "$f" .rs)"; done

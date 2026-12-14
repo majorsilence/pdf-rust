@@ -18,42 +18,45 @@ fn main() {
     ];
 
     let mut doc = lib.document();
-    doc.set_title("RTL Text");
-    let canvas = doc.add_page(w, h);
+    doc.set_title("RTL Text").unwrap();
+    let canvas = doc.add_page(w, h).unwrap();
 
-    let heading = lib.style(); heading.set_size(18.0).set_bold();
-    canvas.draw_text("Right-to-Left Text", 72.0, 50.0, Some(&heading)); drop(heading);
+    let heading = lib.style().unwrap(); heading.set_size(18.0).unwrap().set_bold(true).unwrap();
+    canvas.draw_text("Right-to-Left Text", 72.0, 50.0, Some(&heading)).unwrap(); drop(heading);
 
     let use_font = !rtl_font.is_empty() && Path::new(&rtl_font).exists();
-    let info = lib.style(); info.set_size(10.0);
+    let info = lib.style().unwrap(); info.set_size(10.0).unwrap();
     if use_font {
-        info.set_color(0, 100, 0);
+        info.set_color(0, 100, 0).unwrap();
         let name = Path::new(&rtl_font).file_name().unwrap().to_string_lossy();
-        canvas.draw_text(&format!("RTL font: {}", name), 72.0, 72.0, Some(&info));
+        canvas.draw_text(&format!("RTL font: {}", name), 72.0, 72.0, Some(&info)).unwrap();
     } else {
-        info.set_color(160, 80, 0);
-        canvas.draw_text("RTL_FONT_PATH not set. Glyphs may not render correctly.", 72.0, 72.0, Some(&info));
+        info.set_color(160, 80, 0).unwrap();
+        canvas.draw_text("Set RTL_FONT_PATH to an Arabic/Hebrew TrueType font to render the samples.", 72.0, 72.0, Some(&info)).unwrap();
     }
     drop(info);
 
     let mut y  = 100.0_f32;
-    let lbl_s  = lib.style(); lbl_s.set_size(9.0).set_color(100, 100, 100);
-    let rtl_s  = lib.style(); rtl_s.set_size(14.0).set_alignment(ALIGN_RIGHT);
-    if use_font { rtl_s.set_font_file(&rtl_font); }
+    let lbl_s  = lib.style().unwrap(); lbl_s.set_size(9.0).unwrap().set_color(100, 100, 100).unwrap();
+    let rtl_s  = lib.style().unwrap(); rtl_s.set_size(14.0).unwrap().set_alignment(ALIGN_RIGHT).unwrap();
+    if use_font { rtl_s.set_font_file(&rtl_font).unwrap(); }
 
-    for &(label, text) in rtl_samples {
-        canvas.draw_text(label, 72.0, y, Some(&lbl_s)); y += 14.0;
-        canvas.draw_text(text,  72.0, y, Some(&rtl_s)); y += 24.0;
-        canvas.draw_line(72.0, y, w - 72.0, y, 220, 220, 220, 0.3); y += 8.0;
+    // The built-in Helvetica cannot render Arabic or Hebrew, so the samples need an embedded font.
+    if use_font { lbl_s.set_font_file(&rtl_font).unwrap(); }
+
+    for &(label, text) in rtl_samples.iter().filter(|_| use_font) {
+        canvas.draw_text(label, 72.0, y, Some(&lbl_s)).unwrap(); y += 14.0;
+        canvas.draw_text(text,  w - 72.0, y, Some(&rtl_s)).unwrap(); y += 24.0;
+        canvas.draw_line(72.0, y, w - 72.0, y, 220, 220, 220, 0.3).unwrap(); y += 8.0;
     }
     drop(lbl_s); drop(rtl_s);
 
-    let note = lib.style(); note.set_size(9.0).set_color(130, 130, 130);
+    let note = lib.style().unwrap(); note.set_size(9.0).unwrap().set_color(130, 130, 130).unwrap();
     canvas.draw_textbox(
         "Note: Full RTL shaping (ligatures, contextual forms) requires an OpenType font \
          with Arabic/Hebrew GSUB/GPOS tables and a shaping engine (e.g. HarfBuzz).",
-        72.0, y + 10.0, w - 144.0, 60.0, Some(&note),
-    ); drop(note);
+        72.0, y + 10.0, w - 144.0, 60.0, Some(&note), 0.0
+    ).unwrap(); drop(note);
 
     drop(canvas);
     let out = out_dir.join("example_15_rtl_text.pdf");

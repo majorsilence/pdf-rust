@@ -3,7 +3,7 @@
 //! Creates a styled table with a header, alternating row colours, and a border.
 //!
 //! Usage:
-//!   PDFNATIVE_LIB=/path/to/libpdfnative.so cargo run --example example_04_table
+//!   PDFNATIVE_LIB=/path/to/pdfnative.so cargo run --example example_04_table
 
 use majorsilence_pdf::{PdfLibrary, PAGE_A4};
 use std::{env, fs, path::PathBuf};

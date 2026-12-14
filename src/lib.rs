@@ -8,7 +8,7 @@
 //! ```no_run
 //! use majorsilence_pdf::PdfLibrary;
 //!
-//! let lib = PdfLibrary::load("/path/to/libpdfnative.so").unwrap();
+//! let lib = PdfLibrary::load("/path/to/pdfnative.so").unwrap();
 //!
 //! let mut doc = lib.document();
 //! doc.set_title("My Report").unwrap();
@@ -26,7 +26,7 @@
 use std::{
     ffi::{CStr, CString},
     os::raw::{c_char, c_float, c_int, c_void},
-    path::{Path, PathBuf},
+    path::Path,
     sync::Arc,
 };
 
@@ -84,7 +84,9 @@ pub const PERM_ALL:                c_int =   -1;
 
 #[allow(non_snake_case)]
 struct Symbols {
-    _lib: libloading::Library,
+    // Never unload: pdfnative is a .NET Native AOT library whose runtime cannot be unloaded.
+    // dlclose() would unmap its code while runtime threads are still running in it.
+    _lib: std::mem::ManuallyDrop<libloading::Library>,
 
     pdf_init:    unsafe extern "C" fn() -> c_int,
 
@@ -208,7 +210,7 @@ impl Symbols {
             pdf_free:       sym!(b"pdf_free\0",       unsafe extern "C" fn(*mut c_void)),
             pdf_last_error: sym!(b"pdf_last_error\0", unsafe extern "C" fn() -> *const c_char),
 
-            _lib: lib,
+            _lib: std::mem::ManuallyDrop::new(lib),
         };
         Ok(syms)
     }
@@ -230,8 +232,7 @@ impl Symbols {
 ///
 /// Create one per process with [`PdfLibrary::load`], then use it to create
 /// [`PdfDocument`], [`PdfStyle`], [`PdfTable`], and [`PdfMerger`] instances.
-/// The underlying library stays loaded as long as any clone of this value
-/// or any object derived from it exists (backed by `Arc`).
+/// Once loaded, the underlying library stays loaded until the process exits.
 #[derive(Clone)]
 pub struct PdfLibrary(Arc<Symbols>);
 
@@ -392,7 +393,7 @@ impl PdfDocument {
         self.init()?;
         let user  = cstring(user_password)?;
         let owner: Option<CString> = owner_password.map(cstring).transpose()?;
-        let owner_ptr = owner.as_ref().map_or(std::ptr::null(), CString::as_ptr);
+        let owner_ptr = owner.as_ref().map_or(std::ptr::null(), |s| s.as_ptr());
         let enc_ver = if aes256 { 0 } else { 1 };
         self.check(
             unsafe { (self.lib.pdf_doc_set_security)(self.handle, user.as_ptr(), owner_ptr, permissions, enc_ver) },
@@ -479,8 +480,9 @@ impl PdfCanvas {
         )
     }
 
-    /// Draw word-wrapped text in a box.  Returns the char offset of the first
-    /// character that did not fit (`== text.len()` if all text rendered).
+    /// Draw word-wrapped text in a box.  Returns the byte offset in `text` of the
+    /// first character that did not fit (`== text.len()` if all text rendered),
+    /// so `&text[offset..]` is what is left to draw.
     pub fn draw_textbox(
         &self,
         text:         &str,
@@ -499,7 +501,8 @@ impl PdfCanvas {
         if ret < 0 {
             return Err(Error(format!("pdf_canvas_draw_textbox failed: {}", self.lib.last_error())));
         }
-        Ok(ret as usize)
+        // The library counts UTF-16 code units (.NET string indices), not bytes.
+        Ok(utf16_to_byte_offset(text, ret as usize))
     }
 
     /// Draw a line from (`x1`, `y1`) to (`x2`, `y2`).
@@ -556,6 +559,9 @@ impl PdfCanvas {
 
     /// Draw an image.  `data` is either JPEG bytes (`is_jpeg = true`) or raw
     /// RGB24 bytes (width × height × 3, `is_jpeg = false`).
+    ///
+    /// `pixel_width` and `pixel_height` are the image's own dimensions and are
+    /// required for JPEG too: the library writes them into the PDF unchanged.
     pub fn draw_image(
         &self,
         data:        &[u8],
@@ -564,6 +570,14 @@ impl PdfCanvas {
         is_jpeg:     bool,
         x: f32, y: f32, w: f32, h: f32,
     ) -> Result<(), Error> {
+        // The library does not check these and would write a PDF that viewers reject.
+        if pixel_width == 0 || pixel_height == 0 {
+            return Err(Error("draw_image: pixel_width and pixel_height must be non-zero".into()));
+        }
+        let rgb_len = u64::from(pixel_width) * u64::from(pixel_height) * 3;
+        if !is_jpeg && data.len() as u64 != rgb_len {
+            return Err(Error(format!("draw_image: expected {rgb_len} bytes of RGB24 data, got {}", data.len())));
+        }
         self.check(
             unsafe {
                 (self.lib.pdf_canvas_draw_image)(
@@ -798,6 +812,31 @@ impl Drop for PdfMerger {
 
 // ── Utilities ──────────────────────────────────────────────────────────────────
 
+/// Byte offset of the character containing UTF-16 code unit `units` of `text`.
+fn utf16_to_byte_offset(text: &str, units: usize) -> usize {
+    let mut seen = 0;
+    for (byte, c) in text.char_indices() {
+        seen += c.len_utf16();
+        if seen > units {
+            return byte;
+        }
+    }
+    text.len()
+}
+
 fn cstring(s: &str) -> Result<CString, Error> {
     CString::new(s).map_err(|e| Error(format!("string contains interior NUL byte: {e}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::utf16_to_byte_offset;
+
+    #[test]
+    fn utf16_offsets_become_byte_offsets() {
+        let text = "aé€😀b"; // 1, 2, 3, 4 and 1 bytes; 😀 is two UTF-16 units
+        for (units, bytes) in [(0, 0), (1, 1), (2, 3), (3, 6), (4, 6), (5, 10), (6, 11), (9, 11)] {
+            assert_eq!(utf16_to_byte_offset(text, units), bytes, "{units} units");
+        }
+    }
 }

@@ -3,7 +3,7 @@
 //! Creates two PDF documents in memory and merges them into a single file.
 //!
 //! Usage:
-//!   PDFNATIVE_LIB=/path/to/libpdfnative.so cargo run --example example_05_merge
+//!   PDFNATIVE_LIB=/path/to/pdfnative.so cargo run --example example_05_merge
 
 use majorsilence_pdf::{PdfLibrary, PAGE_A4};
 use std::{env, fs, path::PathBuf};

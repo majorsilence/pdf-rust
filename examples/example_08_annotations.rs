@@ -10,18 +10,18 @@ fn main() {
     let (w, h) = (595.28_f32, 841.89_f32);
 
     let mut doc = lib.document();
-    doc.set_title("Annotations");
-    doc.set_subject("Hyperlink annotation demo");
-    let canvas = doc.add_page(w, h);
+    doc.set_title("Annotations").unwrap();
+    doc.set_subject("Hyperlink annotation demo").unwrap();
+    let canvas = doc.add_page(w, h).unwrap();
 
-    let heading = lib.style(); heading.set_size(18.0).set_bold();
-    canvas.draw_text("Hyperlink Annotations", 72.0, 50.0, Some(&heading)); drop(heading);
+    let heading = lib.style().unwrap(); heading.set_size(18.0).unwrap().set_bold(true).unwrap();
+    canvas.draw_text("Hyperlink Annotations", 72.0, 50.0, Some(&heading)).unwrap(); drop(heading);
 
-    let body = lib.style(); body.set_size(11.0);
+    let body = lib.style().unwrap(); body.set_size(11.0).unwrap();
     canvas.draw_text(
         "Click the links below. The blue underlined text is overlaid with a URI annotation.",
         72.0, 80.0, Some(&body),
-    ); drop(body);
+    ).unwrap(); drop(body);
 
     let links = [
         ("Majorsilence GitHub",          "https://github.com/majorsilence"),
@@ -30,23 +30,23 @@ fn main() {
         ("Wikipedia — PDF",               "https://en.wikipedia.org/wiki/PDF"),
     ];
 
-    let link_style = lib.style();
-    link_style.set_size(13.0).set_color(26, 86, 160).set_decoration(DECOR_UNDERLINE);
+    let link_style = lib.style().unwrap();
+    link_style.set_size(13.0).unwrap().set_color(26, 86, 160).unwrap().set_decoration(DECOR_UNDERLINE).unwrap();
 
     let mut y = 120.0_f32;
     for (text, uri) in &links {
-        canvas.draw_text(text, 72.0, y, Some(&link_style));
+        canvas.draw_text(text, 72.0, y, Some(&link_style)).unwrap();
         let approx_width = text.len() as f32 * 7.5;
-        canvas.add_link(72.0, y - 13.0, approx_width, 18.0, uri);
+        canvas.add_link(72.0, y - 13.0, approx_width, 18.0, uri).unwrap();
         y += 28.0;
     }
     drop(link_style);
 
     y += 10.0;
-    let note = lib.style(); note.set_size(10.0).set_color(100, 100, 100);
-    canvas.draw_text("Links use pdf_canvas_add_link(canvas, x, y, width, height, uri).", 72.0, y, Some(&note));
+    let note = lib.style().unwrap(); note.set_size(10.0).unwrap().set_color(100, 100, 100).unwrap();
+    canvas.draw_text("Links use pdf_canvas_add_link(canvas, x, y, width, height, uri).", 72.0, y, Some(&note)).unwrap();
     y += 16.0;
-    canvas.draw_text("The annotation rectangle is placed over the rendered text.", 72.0, y, Some(&note));
+    canvas.draw_text("The annotation rectangle is placed over the rendered text.", 72.0, y, Some(&note)).unwrap();
     drop(note);
 
     drop(canvas);

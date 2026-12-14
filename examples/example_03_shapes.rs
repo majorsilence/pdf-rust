@@ -3,7 +3,7 @@
 //! Draws lines, rectangles (filled/stroked/both), and ellipses.
 //!
 //! Usage:
-//!   PDFNATIVE_LIB=/path/to/libpdfnative.so cargo run --example example_03_shapes
+//!   PDFNATIVE_LIB=/path/to/pdfnative.so cargo run --example example_03_shapes
 
 use majorsilence_pdf::{PdfLibrary, PAGE_A4};
 use std::{env, fs, path::PathBuf};

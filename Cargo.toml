@@ -1,13 +1,16 @@
 [package]
 name = "majorsilence-pdf"
-version = "1.0.0"
+version = "27.0.0-alpha.16"
 edition = "2021"
 description = "Rust wrapper for the Majorsilence PDF pdfnative shared library"
-license = "MIT OR Apache-2.0 OR BSD-2-Clause"
+license = "MIT OR Apache-2.0 OR BSD-3-Clause"
 repository = "https://github.com/majorsilence/pdf-rust"
 
 [dependencies]
 libloading = "0.8"
+
+[dev-dependencies]
+flate2 = "1"
 
 [[example]]
 name = "example_01_hello_world"

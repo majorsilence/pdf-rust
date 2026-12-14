@@ -3,7 +3,7 @@
 //! Demonstrates font sizes, bold, italic, colours, alignment, and decorations.
 //!
 //! Usage:
-//!   PDFNATIVE_LIB=/path/to/libpdfnative.so cargo run --example example_02_text_styles
+//!   PDFNATIVE_LIB=/path/to/pdfnative.so cargo run --example example_02_text_styles
 
 use majorsilence_pdf::{
     PdfLibrary, PAGE_A4,
