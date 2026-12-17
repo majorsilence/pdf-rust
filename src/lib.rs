@@ -26,7 +26,7 @@
 use std::{
     ffi::{CStr, CString},
     os::raw::{c_char, c_float, c_int, c_void},
-    path::Path,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 
@@ -263,6 +263,46 @@ impl PdfLibrary {
         Ok(Self(Arc::new(syms)))
     }
 
+    /// Load the pdfnative library without naming its path. Looks for, in this order:
+    ///
+    /// 1. the file named by the `PDFNATIVE_LIB` environment variable;
+    /// 2. a `native` directory next to the running executable;
+    /// 3. the copy the `bundled` feature downloaded when this crate was built.
+    ///
+    /// The last is in Cargo's target directory, which other machines do not have: to ship your program, copy
+    /// [`PdfLibrary::bundled_dir`] next to the executable as `native`.
+    pub fn load_bundled() -> Result<Self, Error> {
+        if let Some(path) = std::env::var_os("PDFNATIVE_LIB").filter(|p| !p.is_empty()) {
+            return Self::load(PathBuf::from(path));
+        }
+        let name = if cfg!(windows) {
+            "pdfnative.dll"
+        } else if cfg!(target_os = "macos") {
+            "pdfnative.dylib"
+        } else {
+            "pdfnative.so"
+        };
+        let beside_exe = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join("native")));
+        beside_exe
+            .into_iter()
+            .chain(Self::bundled_dir().map(Path::to_owned))
+            .map(|dir| dir.join(name))
+            .find(|path| path.is_file())
+            .map(Self::load)
+            .unwrap_or_else(|| {
+                Err(Error(
+                    "no pdfnative library found: set PDFNATIVE_LIB, put it in a `native` directory next to the executable, \
+                     or build with the `bundled` feature"
+                        .into(),
+                ))
+            })
+    }
+
+    /// Directory with the library that the `bundled` feature downloaded at build time, if it did.
+    pub fn bundled_dir() -> Option<&'static Path> {
+        option_env!("BUNDLED_NATIVE_DIR").map(Path::new)
+    }
+
     /// Create a new [`PdfDocument`].
     pub fn document(&self) -> PdfDocument {
         PdfDocument { lib: Arc::clone(&self.0), handle: std::ptr::null_mut() }
@@ -311,11 +351,14 @@ impl PdfLibrary {
             .collect();
         paths.sort();
         for p in paths {
-            unsafe {
-                let _ = libloading::os::unix::Library::open(
+            // Never closed: dropping the handle would unload the library again.
+            if let Ok(lib) = unsafe {
+                libloading::os::unix::Library::open(
                     Some(&p),
                     libloading::os::unix::RTLD_LAZY | libloading::os::unix::RTLD_GLOBAL,
-                );
+                )
+            } {
+                std::mem::forget(lib);
             }
         }
     }

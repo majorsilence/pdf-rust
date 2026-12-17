@@ -31,3 +31,16 @@ jobs:
         run: |
           cargo build --examples
           for f in examples/*.rs; do cargo run -q --example "$(basename "$f" .rs)"; done
+
+  # The library as users get it: downloaded by build.rs, found by load_bundled().
+  bundled:
+    name: Bundled pdfnative / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --test bundled
