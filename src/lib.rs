@@ -239,18 +239,13 @@ pub struct PdfLibrary(Arc<Symbols>);
 impl PdfLibrary {
     /// Load the pdfnative shared library from `path` and initialize the engine.
     ///
-    /// On Linux and macOS, sibling shared libraries in the same directory are
-    /// pre-loaded with `RTLD_GLOBAL` so that .NET's P/Invoke resolver can locate
-    /// them.  Call this once at process startup.
+    /// Keep the library in the same directory as its sibling libraries. Call this once at process startup.
     pub fn load(path: impl AsRef<Path>) -> Result<Self, Error> {
         let path = path.as_ref().canonicalize()
             .map_err(|e| Error(format!("cannot resolve library path: {e}")))?;
         let dir = path.parent().unwrap_or(Path::new("."));
 
         std::env::set_var("PDFNATIVE_LIB_DIR", dir);
-
-        #[cfg(unix)]
-        Self::preload_siblings(dir);
 
         let syms = unsafe { Symbols::load(&path)? };
 
@@ -333,34 +328,6 @@ impl PdfLibrary {
             return Err(Error(format!("pdf_merge_create failed: {}", self.0.last_error())));
         }
         Ok(PdfMerger { lib: Arc::clone(&self.0), handle: h })
-    }
-
-    #[cfg(unix)]
-    fn preload_siblings(dir: &Path) {
-        use std::ffi::OsStr;
-        #[cfg(target_os = "macos")]
-        let ext: &OsStr = OsStr::new("dylib");
-        #[cfg(not(target_os = "macos"))]
-        let ext: &OsStr = OsStr::new("so");
-
-        let mut paths: Vec<_> = std::fs::read_dir(dir)
-            .into_iter()
-            .flatten()
-            .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.extension() == Some(ext))
-            .collect();
-        paths.sort();
-        for p in paths {
-            // Never closed: dropping the handle would unload the library again.
-            if let Ok(lib) = unsafe {
-                libloading::os::unix::Library::open(
-                    Some(&p),
-                    libloading::os::unix::RTLD_LAZY | libloading::os::unix::RTLD_GLOBAL,
-                )
-            } {
-                std::mem::forget(lib);
-            }
-        }
     }
 }
 
