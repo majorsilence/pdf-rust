@@ -26,7 +26,7 @@
 use std::{
     ffi::{CStr, CString},
     os::raw::{c_char, c_float, c_int, c_void},
-    path::Path,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 
@@ -239,18 +239,13 @@ pub struct PdfLibrary(Arc<Symbols>);
 impl PdfLibrary {
     /// Load the pdfnative shared library from `path` and initialize the engine.
     ///
-    /// On Linux and macOS, sibling shared libraries in the same directory are
-    /// pre-loaded with `RTLD_GLOBAL` so that .NET's P/Invoke resolver can locate
-    /// them.  Call this once at process startup.
+    /// Keep the library in the same directory as its sibling libraries. Call this once at process startup.
     pub fn load(path: impl AsRef<Path>) -> Result<Self, Error> {
         let path = path.as_ref().canonicalize()
             .map_err(|e| Error(format!("cannot resolve library path: {e}")))?;
         let dir = path.parent().unwrap_or(Path::new("."));
 
         std::env::set_var("PDFNATIVE_LIB_DIR", dir);
-
-        #[cfg(unix)]
-        Self::preload_siblings(dir);
 
         let syms = unsafe { Symbols::load(&path)? };
 
@@ -261,6 +256,46 @@ impl PdfLibrary {
         }
 
         Ok(Self(Arc::new(syms)))
+    }
+
+    /// Load the pdfnative library without naming its path. Looks for, in this order:
+    ///
+    /// 1. the file named by the `PDFNATIVE_LIB` environment variable;
+    /// 2. a `native` directory next to the running executable;
+    /// 3. the copy the `bundled` feature downloaded when this crate was built.
+    ///
+    /// The last is in Cargo's target directory, which other machines do not have: to ship your program, copy
+    /// [`PdfLibrary::bundled_dir`] next to the executable as `native`.
+    pub fn load_bundled() -> Result<Self, Error> {
+        if let Some(path) = std::env::var_os("PDFNATIVE_LIB").filter(|p| !p.is_empty()) {
+            return Self::load(PathBuf::from(path));
+        }
+        let name = if cfg!(windows) {
+            "pdfnative.dll"
+        } else if cfg!(target_os = "macos") {
+            "pdfnative.dylib"
+        } else {
+            "pdfnative.so"
+        };
+        let beside_exe = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join("native")));
+        beside_exe
+            .into_iter()
+            .chain(Self::bundled_dir().map(Path::to_owned))
+            .map(|dir| dir.join(name))
+            .find(|path| path.is_file())
+            .map(Self::load)
+            .unwrap_or_else(|| {
+                Err(Error(
+                    "no pdfnative library found: set PDFNATIVE_LIB, put it in a `native` directory next to the executable, \
+                     or build with the `bundled` feature"
+                        .into(),
+                ))
+            })
+    }
+
+    /// Directory with the library that the `bundled` feature downloaded at build time, if it did.
+    pub fn bundled_dir() -> Option<&'static Path> {
+        option_env!("BUNDLED_NATIVE_DIR").map(Path::new)
     }
 
     /// Create a new [`PdfDocument`].
@@ -293,31 +328,6 @@ impl PdfLibrary {
             return Err(Error(format!("pdf_merge_create failed: {}", self.0.last_error())));
         }
         Ok(PdfMerger { lib: Arc::clone(&self.0), handle: h })
-    }
-
-    #[cfg(unix)]
-    fn preload_siblings(dir: &Path) {
-        use std::ffi::OsStr;
-        #[cfg(target_os = "macos")]
-        let ext: &OsStr = OsStr::new("dylib");
-        #[cfg(not(target_os = "macos"))]
-        let ext: &OsStr = OsStr::new("so");
-
-        let mut paths: Vec<_> = std::fs::read_dir(dir)
-            .into_iter()
-            .flatten()
-            .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.extension() == Some(ext))
-            .collect();
-        paths.sort();
-        for p in paths {
-            unsafe {
-                let _ = libloading::os::unix::Library::open(
-                    Some(&p),
-                    libloading::os::unix::RTLD_LAZY | libloading::os::unix::RTLD_GLOBAL,
-                );
-            }
-        }
     }
 }
 
